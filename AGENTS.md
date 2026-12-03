@@ -20,6 +20,7 @@ djeva/
 ├── main.py              # 数据抓取脚本（入口）
 ├── requirements.txt     # Python 依赖（pandas, requests）
 ├── index.html           # 前端数据浏览页面
+├── latest.json          # 最新一天的数据 {date, items}（由 main.py 生成）
 ├── djeva.js             # 自动生成的日期索引（由 main.py 生成）
 ├── lib/                 # GridManager 前端表格库
 │   ├── gridmanager.css
@@ -45,6 +46,8 @@ djeva/
   - 指数代码链接到蛋卷详情页
 
 - **`djeva.js`**: 自动生成的 JS 文件，包含所有可用日期的索引，用于前端选择器
+
+- **`latest.json`**: 最新一天数据的快照，结构 `{"date": "YYYY-MM-DD", "items": [...]}`，每次运行都会重写（即使当日数据已存在、其它写入被跳过）。静态托管下访问路径为 `/latest.json`
 
 ## 运行方式
 

@@ -21,6 +21,7 @@ class Djeva():
     _source_dir = 'source'
     _json_dir = 'json'
     _csv_dir = 'csv'
+    _latest_file = 'latest'
     _csv_columns = [
         'id', 'index_code', 'name', 'ttype', 'pe', 'pb',
         'pe_percentile', 'pb_percentile', 'roe', 'yeild', 'ts',
@@ -40,6 +41,9 @@ class Djeva():
         self.items = self._items(self.dj)
         self._validate(self.items)
         self.date = self._date(self.items)
+        # 跳过写入时也要落 latest.json，否则老仓库永远拿不到这个文件
+        self.latest_file = self.dump(
+            'latest', filename=self._latest_file, date=self.date, items=self.items)
 
         if self._is_existing_same(self.date, self.dj, self.items):
             print(f"Data for {self.date} already exists and is unchanged, skipping.")
@@ -72,6 +76,7 @@ class Djeva():
             'json': self._dump_json,
             'csv': self._dump_csv,
             'config': self._dump_config,
+            'latest': self._dump_latest,
         }
         return dump_ops[dtype](**kw)
 
@@ -97,6 +102,10 @@ class Djeva():
         with open(filename, 'w', encoding='utf-8') as f:
             f.write(json_files)
         return filename
+
+    def _dump_latest(self, filename, date, items):
+        return self._dump_json(
+            filename=filename, data={'date': date, 'items': items})
 
     def _dump_json(self, filename, data):
         filename = filename + '.json'

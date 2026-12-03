@@ -9,3 +9,4 @@
 - `source`: 原始数据，未加处理
 - `json`: 从原始数据中提取的估值`list`
 - `csv`: 从原始数据中提取的估值`list`，但是作为csv保存
+- `latest.json`: 最新一天的数据，结构 `{"date": "YYYY-MM-DD", "items": [...]}`
