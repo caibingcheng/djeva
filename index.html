@@ -115,6 +115,140 @@
         padding: 0 0;
         margin: 0 0;
     }
+
+    /* ---------------- 卡片视图（窄屏使用） ---------------- */
+    .view-cards {
+        display: none;
+    }
+
+    .card-divider {
+        margin: 10px 4px 6px;
+        font-size: 12px;
+        color: #8a8a8a;
+    }
+
+    .card {
+        border: 1px solid #e6e6e6;
+        border-left: 3px solid #e6e6e6;
+        border-radius: 8px;
+        background: #fff;
+        padding: 8px 10px;
+        margin: 0 0 8px;
+    }
+
+    .card.is-fav {
+        border-left-color: #f0a500;
+        background: #fffdf4;
+    }
+
+    .card-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .card-name {
+        flex: 1;
+        min-width: 0;
+        font-size: 15px;
+        font-weight: 600;
+        color: #111;
+        text-decoration: none;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .card-code {
+        margin-left: 6px;
+        font-size: 11px;
+        font-weight: normal;
+        color: #999;
+    }
+
+    .card-eva {
+        flex: none;
+        font-size: 13px;
+    }
+
+    .card-metrics {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px 8px;
+        margin-top: 6px;
+        font-size: 12px;
+        color: #333;
+    }
+
+    .metric {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .metric i {
+        font-style: normal;
+        font-size: 10px;
+        color: #999;
+    }
+
+    .fav-btn {
+        flex: none;
+        border: none;
+        background: transparent;
+        color: #bbb;
+        font-size: 20px;
+        line-height: 1;
+        padding: 4px 6px;
+        cursor: pointer;
+    }
+
+    .fav-btn.on {
+        color: #f0a500;
+    }
+
+    @media (max-width: 767px) {
+        body {
+            margin: 0;
+        }
+
+        header {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            line-height: 40px;
+            padding: 4px 8px;
+            background: #fff;
+            border-bottom: 1px solid #eee;
+        }
+
+        #date_picker {
+            width: 100px;
+            font-size: 15px;
+        }
+
+        #btn_latest {
+            font-size: 15px;
+        }
+
+        main > table {
+            display: none;
+        }
+
+        .view-cards {
+            display: block;
+            padding: 4px 8px 64px;
+        }
+
+        footer {
+            line-height: 22px;
+            padding: 2px 8px;
+            background: rgba(255, 255, 255, 0.95);
+            border-top: 1px solid #eee;
+        }
+    }
 </style>
 
 <body>
@@ -127,6 +261,7 @@
     </header>
     <main>
         <table></table>
+        <div class="view-cards" id="cards"></div>
     </main>
     <footer>
         <p class="comment">重要提示：投资有风险，估值数据仅供参考，不构成任何投资建议。</p>
@@ -158,7 +293,8 @@
                 }
             }
         }
-        availableDates = sortByKey(availableDates);
+        // 日期是定长补零的 YYYY-MM-DD，字典序即时间序；原来用 a - b 相减，字符串得到 NaN，排序无效
+        availableDates.sort();
         let latestDate = availableDates[availableDates.length - 1];
 
         function onDateChange(dateStr) {
@@ -191,13 +327,9 @@
         });
 
         document.querySelector("#btn_latest").onclick = function() {
-            let fp = document.querySelector("#date_picker")._flatpickr;
-            fp.setDate(latestDate);
-            onDateChange(latestDate);
+            // 第二个参数 triggerChange 为 true：即使当前已是同一天也重新加载
+            document.querySelector("#date_picker")._flatpickr.setDate(latestDate, true);
         };
-
-        // 初始化加载最新数据
-        onDateChange(latestDate);
 
         function sortingData(data, query) {
             let sortProps = "DESC";
@@ -220,17 +352,47 @@
             })(data, sortProps, sortOrder);
         }
 
-        function getDJEvaList(params, url) {
+        // ---------------- 关注列表（仅存浏览器本地） ----------------
+        const FAV_KEY = 'djeva_favs';
+        let favs = (function () {
+            try {
+                return new Set(JSON.parse(localStorage.getItem(FAV_KEY) || '[]'));
+            } catch (e) {
+                return new Set();
+            }
+        })();
+
+        function saveFavs() {
+            localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(favs)));
+        }
+
+        // 已关注的排在最前，其余保持原顺序
+        function withFavsFirst(list) {
+            let fav = [];
+            let rest = [];
+            list.forEach(function (row) {
+                (favs.has(row.index_code) ? fav : rest).push(row);
+            });
+            return fav.concat(rest);
+        }
+
+        // ---------------- 数据加载 ----------------
+        let dayCache = {};
+
+        function fetchDay(date) {
+            if (dayCache[date]) {
+                return Promise.resolve(dayCache[date]);
+            }
             return new Promise((resolve, reject) => {
                 const xhr = new XMLHttpRequest();
-                xhr.open('GET', url);
-                xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+                xhr.open('GET', 'json/' + date + '.json');
                 xhr.onreadystatechange = function () {
                     if (xhr.readyState !== 4) {
                         return;
                     }
                     if (xhr.status >= 200 && xhr.status < 300 || xhr.status === 304) {
-                        resolve(sortingData(xhr.response, params));
+                        dayCache[date] = JSON.parse(xhr.response);
+                        resolve(dayCache[date]);
                     } else {
                         reject(xhr);
                     }
@@ -238,22 +400,134 @@
 
                 xhr.send();
             });
-        };
+        }
+
+        function getDJEvaList(params, date) {
+            return fetchDay(date).then(function (list) {
+                return sortingData(list, params);
+            });
+        }
+
+        // ---------------- 视图切换 ----------------
+        let currentDate = latestDate;
+        let gridReady = false;
+        let slimView = window.matchMedia('(max-width: 767px)').matches;
 
         function query(date) {
+            currentDate = date;
+            renderView();
+        }
+
+        function renderView() {
+            document.title = 'DJEVA ' + currentDate;
+            if (slimView) {
+                renderCards();
+                return;
+            }
+            if (gridReady) {
+                document.querySelector('table').GM('refreshGrid');
+            } else {
+                initGrid();
+                gridReady = true;
+            }
+        }
+
+        function percent(value) {
+            return value == null ? '-' : (value * 100).toFixed(2) + '%';
+        }
+
+        function plain(value) {
+            return value == null ? '-' : value;
+        }
+
+        function cardHtml(row) {
+            let fav = favs.has(row.index_code);
+            let eva = {
+                low: '偏低',
+                mid: '适中',
+                high: '偏高',
+            }[row.eva_type] || '';
+            let link = 'https://danjuanapp.com/dj-valuation-table-detail/' + row.index_code;
+            let metrics = [
+                ['PE', plain(row.pe)],
+                ['PE百分位', percent(row.pe_percentile)],
+                ['PB', plain(row.pb)],
+                ['PB百分位', percent(row.pb_percentile)],
+                ['ROE', percent(row.roe)],
+                ['股息率', percent(row.yeild)],
+                ['预测PEG', plain(row.peg)],
+            ].map(function (item) {
+                return '<span class="metric"><i>' + item[0] + '</i>' + item[1] + '</span>';
+            }).join('');
+
+            return '<div class="card' + (fav ? ' is-fav' : '') + '">'
+                + '<div class="card-head">'
+                + '<a class="card-name" href="' + link + '">' + row.name
+                + '<span class="card-code">' + row.index_code + '</span></a>'
+                + '<span class="card-eva eva_' + (row.eva_type || 'mid') + '">' + eva + '</span>'
+                + '<button class="fav-btn' + (fav ? ' on' : '') + '" data-code="' + row.index_code
+                + '" aria-label="关注">' + (fav ? '★' : '☆') + '</button>'
+                + '</div>'
+                + '<div class="card-metrics">' + metrics + '</div>'
+                + '</div>';
+        }
+
+        function renderCards() {
+            fetchDay(currentDate).then(function (list) {
+                let rows = withFavsFirst(list);
+                let favCount = rows.filter(function (row) {
+                    return favs.has(row.index_code);
+                }).length;
+                let html = '';
+                if (favCount > 0) {
+                    html += '<p class="card-divider">★ 已关注 ' + favCount + '</p>';
+                }
+                rows.forEach(function (row, index) {
+                    if (favCount > 0 && index === favCount) {
+                        html += '<p class="card-divider">全部</p>';
+                    }
+                    html += cardHtml(row);
+                });
+                document.querySelector('#cards').innerHTML = html;
+            });
+        }
+
+        document.addEventListener('click', function (e) {
+            let btn = e.target.closest('.fav-btn');
+            if (!btn) {
+                return;
+            }
+            let code = btn.getAttribute('data-code');
+            if (favs.has(code)) {
+                favs.delete(code);
+            } else {
+                favs.add(code);
+            }
+            saveFavs();
+            renderView();
+        });
+
+        window.addEventListener('resize', function () {
+            let slim = window.matchMedia('(max-width: 767px)').matches;
+            if (slim === slimView) {
+                return;
+            }
+            slimView = slim;
+            renderView();
+        });
+
+        function initGrid() {
             document.querySelector('table').GM({
                 gridManagerName: 'djeva',
                 ajaxData: function (settings, params) {
-                    return getDJEvaList(params, 'json/' + date + '.json');
+                    return getDJEvaList(params, currentDate);
                 },
                 responseHandler: function (response) {
-                    document.title = 'DJEVA ' + response[0]['date'];
-                    response = {
+                    response = withFavsFirst(response);
+                    return {
                         'data': response,
                         'totals': response.length
                     };
-
-                    return response;
                 },
                 supportCheckbox: false,
                 supportAutoOrder: false,
@@ -262,6 +536,15 @@
                 height: '100vh - 80px',
                 columnData: [
                     {
+                        key: '_fav',
+                        text: '关注',
+                        width: '60px',
+                        template: function (cell, row, index, key) {
+                            let fav = favs.has(row.index_code);
+                            return '<button class="fav-btn' + (fav ? ' on' : '') + '" data-code="' + row.index_code
+                                + '" aria-label="关注">' + (fav ? '★' : '☆') + '</button>';
+                        },
+                    }, {
                         key: 'index_code',
                         text: '代码',
                         template: function (cell, row, index, key) {
@@ -327,6 +610,9 @@
                 ]
             });
         }
+
+        // 初始化加载最新数据
+        onDateChange(latestDate);
     </script>
 
 </body>
