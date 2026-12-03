@@ -210,6 +210,7 @@
         html,
         body {
             margin: 0;
+            -webkit-text-size-adjust: 100%;
         }
 
         header {
@@ -243,7 +244,8 @@
 
         .view-cards {
             display: block;
-            padding: 4px 8px 64px;
+            /* 64px 只够 2 行声明；系统字号放大后会变 3 行，留够 88px */
+            padding: 4px 8px 88px;
         }
 
         footer {
