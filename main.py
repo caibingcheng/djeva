@@ -3,15 +3,18 @@
 import requests
 import json
 import pandas
-import time
+import datetime
 import os
+import re
+
+from zoneinfo import ZoneInfo
 
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 
 class Djeva():
-    _url = 'https://danjuanapp.com/djapi/index_eva/dj'
+    _url = 'https://danjuanfunds.com/djapi/index_eva/dj'
     _headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.64 Safari/537.36 Edg/101.0.1210.53'
     }
@@ -26,13 +29,11 @@ class Djeva():
         'pb_over_history', 'pe_over_history', 'peg',
     ]
     _min_items = 2
-    _required_keys = {
-        'id', 'index_code', 'name', 'ttype', 'pe', 'pb',
-        'pe_percentile', 'pb_percentile', 'roe', 'yeild', 'ts',
-        'eva_type', 'eva_type_int', 'url', 'bond_yeild', 'begin_at',
-        'created_at', 'updated_at', 'pb_flag', 'source', 'date',
-        'pb_over_history', 'pe_over_history',
-    }
+    _tz = ZoneInfo('Asia/Shanghai')
+    _index_code_pattern = re.compile(r'^[A-Z0-9]{2,12}$')
+    # 只放代码硬依赖字段。index_code / name 缺失由 _validate 的格式校验拦截，
+    # 其余字段（含 pe/pb/peg）一律允许上游增删，缺了就存空列。
+    _required_keys = {'created_at'}
 
     def __init__(self):
         self.dj = self._fetch()
@@ -105,7 +106,8 @@ class Djeva():
 
     def _dump_csv(self, filename, data):
         filename = filename + '.csv'
-        df = pandas.DataFrame(data)[self._csv_columns]
+        # reindex 而不是直接取列：上游增删字段时不至于 KeyError，缺列留空
+        df = pandas.DataFrame(data).reindex(columns=self._csv_columns)
         df = df.sort_values(by='index_code').reset_index(drop=True)
         df.to_csv(filename, index=None)
         return filename
@@ -121,6 +123,14 @@ class Djeva():
             if missing:
                 raise ValueError(
                     f"item {idx} (id={item.get('id')}) missing keys: {sorted(missing)}")
+            code = str(item.get('index_code', ''))
+            if not self._index_code_pattern.match(code):
+                raise ValueError(
+                    f"item {idx} (id={item.get('id')}) invalid index_code: {code!r}")
+            name = str(item.get('name', '')).strip()
+            if not name or name.isdigit():
+                raise ValueError(
+                    f"item {idx} (index_code={code}) invalid name: {item.get('name')!r}")
 
     def _is_existing_same(self, date, dj, items):
         json_path = os.path.join(self._json_dir, f"{date}.json")
@@ -182,8 +192,9 @@ class Djeva():
         return data['items']
 
     def _date(self, items):
-        create_time = time.localtime(items[0]['created_at'] // 1000)
-        return time.strftime("%Y-%m-%d", create_time)
+        create_time = datetime.datetime.fromtimestamp(
+            items[0]['created_at'] // 1000, self._tz)
+        return create_time.strftime("%Y-%m-%d")
 
 
 def main():

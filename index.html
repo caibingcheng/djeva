@@ -458,7 +458,7 @@
                 mid: '适中',
                 high: '偏高',
             }[row.eva_type] || '';
-            let link = 'https://danjuanapp.com/dj-valuation-table-detail/' + row.index_code;
+            let link = 'https://danjuanfunds.com/dj-valuation-table-detail/' + row.index_code;
             let metrics = [
                 ['PE', plain(row.pe)],
                 ['PE百分位', percent(row.pe_percentile)],
@@ -559,7 +559,7 @@
                         key: 'index_code',
                         text: '代码',
                         template: function (cell, row, index, key) {
-                            let link = 'https://danjuanapp.com/dj-valuation-table-detail/' + cell;
+                            let link = 'https://danjuanfunds.com/dj-valuation-table-detail/' + cell;
                             let content = row['name'] + ' (' + cell + ')';
                             return '<a class="code_link" href="' + link + '">' + content + '</a>';
                         },
