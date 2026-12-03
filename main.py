@@ -41,12 +41,12 @@ class Djeva():
         self.items = self._items(self.dj)
         self._validate(self.items)
         self.date = self._date(self.items)
-        # 跳过写入时也要落 latest.json，否则老仓库永远拿不到这个文件
-        self.latest_file = self.dump(
-            'latest', filename=self._latest_file, date=self.date, items=self.items)
 
         if self._is_existing_same(self.date, self.dj, self.items):
             print(f"Data for {self.date} already exists and is unchanged, skipping.")
+            # 老仓库首次引入 latest.json 时，json/<date>.json 已经存在，照样能生成
+            self.latest_file = self.dump(
+                'latest', filename=self._latest_file, date=self.date)
             return
 
         source_file = os.path.join(self._source_dir, self.date)
@@ -70,6 +70,8 @@ class Djeva():
             'config',
             filename=config_file,
             dir=self._source_dir)
+        self.latest_file = self.dump(
+            'latest', filename=self._latest_file, date=self.date)
 
     def dump(self, dtype: str, **kw):
         dump_ops = {
@@ -103,7 +105,10 @@ class Djeva():
             f.write(json_files)
         return filename
 
-    def _dump_latest(self, filename, date, items):
+    def _dump_latest(self, filename, date):
+        # 从落盘的 json 读，保证 items 与 json/<date>.json 一致
+        with open(os.path.join(self._json_dir, f'{date}.json'), encoding='utf-8') as f:
+            items = json.load(f)
         return self._dump_json(
             filename=filename, data={'date': date, 'items': items})
 
