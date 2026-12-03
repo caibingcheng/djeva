@@ -207,6 +207,7 @@
     }
 
     @media (max-width: 767px) {
+        html,
         body {
             margin: 0;
         }
@@ -215,6 +216,9 @@
             position: sticky;
             top: 0;
             z-index: 10;
+            /* width: 100% 配 padding 会超出视口，改用 auto + border-box */
+            width: auto;
+            box-sizing: border-box;
             display: flex;
             align-items: center;
             gap: 6px;
@@ -243,6 +247,11 @@
         }
 
         footer {
+            /* fixed + width:100% 会按视口宽计算后再叠 padding，导致横向可滑 */
+            left: 0;
+            right: 0;
+            width: auto;
+            box-sizing: border-box;
             line-height: 22px;
             padding: 2px 8px;
             background: rgba(255, 255, 255, 0.95);
